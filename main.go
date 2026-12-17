@@ -5,12 +5,29 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
-	"flag"
 	"bufio"
+	"flag"
 	"strings"
 )
+
+func checkURL(url string, wg *sync.WaitGroup) {
+	defer wg.Done()
+
+	var now = time.Now()
+	var response, err = http.Get(url)
+	if err != nil { 
+		fmt.Printf("Error fetch body in url %s.\n", url)
+		return
+	}
+	defer response.Body.Close()
+
+	fmt.Printf("[%d-%02d-%02d | %02d:%02d:%02d] ", now.Year(), now.Month(), now.Day(), now.Hour(), now.Minute(), now.Second())
+	fmt.Printf("%s Status: %s\n", url, response.Status)
+
+}
 
 func main() {
 	var url, urlFile string
@@ -26,7 +43,7 @@ func main() {
 	if urlFile != "" {
 		file, err := os.Open(urlFile)
 		if err != nil { 
-			fmt.Println("Can't read file from %s", urlFile) 
+			fmt.Printf("Error read file from %s.\n", urlFile) 
 			return
 		}
 		defer file.Close()
@@ -36,7 +53,6 @@ func main() {
 			line := strings.TrimSpace(scanner.Text())
 			if (line != "") {
 				urls.PushBack(line);
-				println(line)
 			}
 		}
 
@@ -49,27 +65,16 @@ func main() {
 	
 	fmt.Println("==================== Webwatch ====================")
 	for {
-		var now = time.Now()
+		var wg sync.WaitGroup
 
-		if urls.Len() == 1 {
-			var response, err = http.Get(url)
-			if err != nil { fmt.Println("Can't fetch body in url.") }	
-			// body, err := io.ReadAll(response.Body)
-			defer response.Body.Close()
-
-			fmt.Printf("[%d-%02d-%02d | %02d:%02d:%02d] ", now.Year(), now.Month(), now.Day(), now.Hour(), now.Minute(), now.Second())
-			fmt.Printf("%s Status: %s\n", url, response.Status)
-		} else {
-			for i := urls.Front(); i != nil; i = i.Next()  {
-				url := i.Value.(string)
-				var response, err = http.Get(url)
-				if err != nil { fmt.Println("Can't fetch body in url.") }
-				defer response.Body.Close()
-
-				fmt.Printf("[%d-%02d-%02d | %02d:%02d:%02d] ", now.Year(), now.Month(), now.Day(), now.Hour(), now.Minute(), now.Second())
-				fmt.Printf("%s Status: %s\n", url, response.Status)
-			}
+		for i := urls.Front(); i != nil; i = i.Next()  {
+			url := i.Value.(string)
+				
+			wg.Add(1)
+			go checkURL(url, &wg)
 		}
+
+		wg.Wait()
 		// fmt.Println(string(body))
 
 		time.Sleep(5000 * time.Millisecond)
